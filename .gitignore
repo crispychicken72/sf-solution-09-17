@@ -1,0 +1,34 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environments
+**/venv/
+.env/
+.venv/
+
+# Django/SQLite database
+db.sqlite3
+
+# Archives and compressed files
+*.zip
+*.tar.gz
+*.rar
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor settings (optional, but recommended)
+.vscode/
+.idea/
+
+# Local notes or copies
+copy.txt
+notes/
+
+# Environment and secret files (if you have them)
+*.env
+
