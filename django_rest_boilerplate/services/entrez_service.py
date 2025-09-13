@@ -1,11 +1,15 @@
 # notes/services/ncbi_service.py
+import re
+
 import requests
 import xmltodict
 from xml.parsers.expat import ExpatError
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Optional, Tuple, List, Dict, Union
+
 
 from exceptions.entrez_exceptions import EntrezFetchError, EntrezXMLError, EntrezMissingFieldError
+from models.regex_models import RegexRequest
 
 ENTREZ_API_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 REST_HEADERS = {"Accept": "application/xml"}
@@ -13,9 +17,6 @@ NUCLEOTIDE_DB_NAME = "nucleotide"
 UNIQUE_IDENTIFIER = "30271926"
 RETURN_TYPE = "fasta"
 RETURN_MODE = "xml"
-
-
-
 
 # Python decorator for a data storage class - gives us dunders for init, repr, eq
 @dataclass
@@ -61,42 +62,14 @@ def fetch_nucleotide_sequence() -> str:
 
     return tseqset_obj.TSeq.TSeq_sequence
 
-    # # if these ever get reused then put them in their own exceptions module
-    # class EntrezFetchError(Exception):
-    #     """Base exception, raised when an error occurs fetching from Entrez."""
-    #     pass
-    #
-    # # a child of the fetch error
-    # class EntrezXMLError(EntrezFetchError):
-    #     """Raised when XML parsing fails on the Entrez response."""
-    #     pass
-    #
-    # # a child of the fetch error
-    # class EntrezMissingFieldError(EntrezFetchError):
-    #     """Raised when expected field is missing in the Entrez response."""
-    #     pass
+def find_matches(nucleotide_sequence: str, regex_pattern: RegexRequest) -> List[Dict[str, Union[int, str]]]:
+    matches = []
+    # Use re.finditer to get match positions
+    for match in re.finditer(regex_pattern.regex_pattern, nucleotide_sequence):
+        matches.append({
+            "start": match.start(),
+            "end": match.end(),
+            "match": match.group()
+        })
 
-    try:
-        response = requests.get(ENTREZ_API_URL, headers=REST_HEADERS, params=params)
-        response.raise_for_status()
-
-        data_dict = xmltodict.parse(response.text)
-        if not data_dict:
-            return None, "requires a non-empty dictionary"
-
-        tseqset_obj = parse_tseqset(data_dict)
-
-        if not tseqset_obj.TSeq or not tseqset_obj.TSeq.TSeq_sequence:
-            return None, "'TSeq_sequence' not found in the record fetched from nucleotide Database"
-
-        return tseqset_obj, None
-
-
-    except requests.RequestException as e: # requests.get(...)
-        return None, f"HTTP error: {str(e)}"
-
-    except ExpatError as e: # xmltodict.parse(response.text)
-        return None, f"XML parsing error: {str(e)}"
-
-    except Exception as e:
-        return None, f"Unexpected error: {str(e)}"
+    return matches
