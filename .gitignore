@@ -9,6 +9,10 @@ __pycache__/
 .env/
 .venv/
 
+# Application Cache
+**/.entrez_cache/
+**/.matches/
+
 # Django/SQLite database
 db.sqlite3
 

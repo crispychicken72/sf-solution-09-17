@@ -1,81 +1,78 @@
-# entrez_api/views.py
+import json
 import logging
-import re
-
-from django.core.cache import cache
+from uuid import uuid4
 from rest_framework import status
+from rest_framework.decorators import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.decorators import api_view
-
 from models.regex_models import Regex
-from services.entrez_service import find_matches
+from services.entrez_service import fetch_and_process_stream
+from services.chunker import get_task_match_file
+from itertools import islice
+
 from simonssolution import settings
-from .tasks import fetch_and_cache_sequence
 
 logger = logging.getLogger(__name__)
 
-
 @api_view(['GET'])
-def health_check(request: Request) -> Response:
-    return Response(status=status.HTTP_200_OK)
+def health_check(request: Request):
+    return Response({"status": "OK"}, status=status.HTTP_200_OK)
 
-###### Create unit tests
-###### maybe have a guided tour in the front end - shephard
-###### have an environment file to allow configurability
-######
-# NOTE: we should have a local copy and then if for some reason that doesn't exist then on start up of this server we fetch and then save it to the local copy
-# going with function based views since we're only having a POST endpoint and a healthcheck
-@api_view(['POST'])
-def nucleotide_regex_match(request: Request) -> Response:
-    """
-    STATUS: 200, 202, 400
-    """
-
-    # Map to our Regex Object
+@api_view(["POST"])
+def nucleotide_regex_match(request: Request):
     regex_request = Regex(
         pattern=request.data.get("regex_pattern", ""),
-        global_match=request.data.get("flags", {}).get("global_match", False),
+        # global_match=request.data.get("flags", {}).get("global_match", False) # TODO: Stretch goal
+    )
+    task_id = str(uuid4())
+
+    result = fetch_and_process_stream(
+        nucleotide_id=settings.NUCLEOTIDE_ID,
+        regex=regex_request,
+        task_id=task_id
     )
 
-    # check if regex is valid
-    try:
-        logger.debug("validating regex pattern")
-        re.compile(regex_request.pattern)
-    except re.error as e:
-        logger.error("regex pattern validation failed")
-        return Response({"error": f"Invalid regex pattern: {e}"}, status=status.HTTP_400_BAD_REQUEST)
-
-    if len(regex_request.pattern) > settings.MAX_REGEX_PATTERN_LENGTH:
-        logger.error(f"regex pattern exceeds maximum length of {settings.MAX_REGEX_PATTERN_LENGTH}")
-        return Response({"error": f"regex pattern provided exceeded length limit: "
-                                  f"{settings.MAX_REGEX_PATTERN_LENGTH}"}, status=status.HTTP_400_BAD_REQUEST)
-
-    if regex_request.pattern.strip() == "":
-        logger.error(f"regex pattern cannot be empty")
-        return Response({"error": "regex pattern provided is empty when stripped"},
-                        status=status.HTTP_400_BAD_REQUEST)
-
-    logger.debug("fetching nucleotide sequence from cache")
-    sequence = cache.get("NUCLEOTIDE_SEQUENCE")
-    if not sequence:
-        # Only trigger task if lock is not already set
-        # NOTE: REMEMBER CACHE_LOCK_TIMEOUT MUST BE LONGER THAN FETCH DURATION
-        logger.debug("sequence was not found in cache")
-        logger.debug("Created key if it doesn't already exist")
-        if cache.add(settings.CACHE_LOCK_KEY, "locked", settings.CACHE_LOCK_TIMEOUT):
-            logger.debug("fetching sequence")
-            fetch_and_cache_sequence.delay()
-
-        # Status code 202 to signal to retry since Fetching
-        # NOTE: this would be in our API contract so the client would know that they need to retry
+    if not result:
+        # meaning we've already triggered celery to refresh
         return Response(
-            {"status": "Cache miss, fetch initiated, try again very soon"},
-            status=status.HTTP_202_ACCEPTED)
+            {"status": "Cache is empty and is being refreshed now. Try again soon."},
+            status=status.HTTP_202_ACCEPTED
+        )
 
-    # apply regex to the sequence and get results
-    logger.debug("apply regex to sequence")
-    matches = find_matches(sequence, regex_request)
+    logger.info(f"Dispatched regex search task_id={task_id}")
+    return Response(
+        {"status": "Regex processing started", "task_id": task_id},
+        status=status.HTTP_202_ACCEPTED
+    )
 
-    return Response({"matches": matches})
+@api_view(["GET"])
+def regex_result(request: Request, task_id: str):
+    page = int(request.query_params.get("page", 1))
+    per_page = int(request.query_params.get("per_page", 100))
+    file_path = get_task_match_file(task_id)
+
+    # if the task id file doesn't exist then the worker is still on it
+    if not file_path.exists():
+        return Response({"status": "Processing"}, status=status.HTTP_202_ACCEPTED)
+
+    # Read requested page
+    start_line = (page - 1) * per_page
+    end_line = start_line + per_page
+    matches_page = []
+
+    with file_path.open() as f:
+        for line in islice(f, start_line, end_line):
+            matches_page.append(json.loads(line))
+
+    # Count total matches efficiently
+    with file_path.open() as f:
+        total_matches = sum(1 for _ in f)
+
+    return Response({
+        "task_id": task_id,
+        "match_count": total_matches,
+        "page": page,
+        "per_page": per_page,
+        "matches_for_page": matches_page
+    })
 

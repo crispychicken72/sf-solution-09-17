@@ -1,11 +1,8 @@
 import logging
-
 from celery import shared_task
 from celery.exceptions import MaxRetriesExceededError
-from django.core.cache import cache
-
-from exceptions.entrez_exceptions import EntrezFetchError, EntrezXMLError, EntrezMissingFieldError, EntrezMissingFieldError
-from services.entrez_service import fetch_nucleotide_sequence
+import requests
+from services.chunker import get_sequence_path
 from simonssolution import settings
 
 logger = logging.getLogger(__name__)
@@ -14,30 +11,45 @@ logger = logging.getLogger(__name__)
     bind=True,
     max_retries=settings.CELERY_MAX_RETRIES,
     default_retry_delay=settings.CELERY_FETCH_DELAY_SECONDS
-)  # retries up to 5 times, 60 sec apart with default .env
-def fetch_and_cache_sequence(self):
-    # fetch nucleotide from external API
-    try:
-        logger.debug("fetching nucleotide sequence in shared task")
-        sequence = fetch_nucleotide_sequence(settings.NUCLEOTIDE_ID)
-    except (EntrezFetchError, EntrezXMLError, EntrezMissingFieldError) as e:
-        logger.warning(f"Fetch failed: {e}. Retrying...")
+)
+def fetch_and_store_sequence(self, nucleotide_id: int):
+    cache_file = get_sequence_path(nucleotide_id)
+    chunk_size = 1024 * 1024  # 1 MB per write
 
+    try:
+        logger.info(f"Fetching nucleotide {nucleotide_id} from NCBI (XML)")
+        url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+        params = {
+            "db": "nucleotide",
+            "id": nucleotide_id,
+            "rettype": "fasta",
+            "retmode": "xml",
+        }
+
+        response = requests.get(url, params=params, stream=True)
+        response.raise_for_status()
+
+        # Stream XML parsing
+        buffer = ""
+        with cache_file.open("w") as f:
+            # iterparse requires a file-like object, so we feed chunks
+            for chunk in response.iter_content(chunk_size=chunk_size, decode_unicode=True):
+                buffer += chunk
+
+                # Attempt to parse complete <TSeq_sequence> elements
+                while "<TSeq_sequence>" in buffer and "</TSeq_sequence>" in buffer:
+                    start = buffer.index("<TSeq_sequence>") + len("<TSeq_sequence>")
+                    end = buffer.index("</TSeq_sequence>")
+                    sequence = buffer[start:end].replace("\n", "").strip()
+                    f.write(sequence)
+                    buffer = buffer[end + len("</TSeq_sequence>"):]
+
+        logger.info(f"FASTA sequence extracted from XML and stored at {cache_file}")
+        return str(cache_file)
+
+    except Exception as exc:
+        logger.warning(f"Fetch failed: {exc}. Retrying...")
         try:
-            # Retry the task after default_retry_delay
-            raise self.retry(exc=e)
+            raise self.retry(exc=exc)
         except MaxRetriesExceededError:
-            logger.error(f"Max retries exceeded. Could not fetch nucleotide sequence: {e}")
-            return
-
-    # cache so we can get it quick and don't need to waste a network call
-    try:
-        cache.set("NUCLEOTIDE_SEQUENCE", sequence, timeout=settings.CACHE_TTL_SECONDS)
-        logger.info("Fetched nucleotide sequence and cached it.")
-    except Exception as e:
-        logger.error(f"Failed to fetch nucleotide sequence: {e}")
-    finally:
-        # release lock
-        cache.delete(settings.CACHE_LOCK_KEY)
-
-
+            logger.error(f"Max retries exceeded for nucleotide {nucleotide_id}: {exc}")

@@ -1,28 +1,25 @@
-# entrez_api/apps.py
 import os
-
 from django.apps import AppConfig
 from django.core.cache import cache
-
 from simonssolution import settings
-from .tasks import fetch_and_cache_sequence
+from services.chunker import get_sequence_path
 
 class EntrezApiConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "entrez_api"
 
     def ready(self):
-        """
-        Nucleotide sequence fetch on startup.
-        Celery task handles retries, caching, and periodic fetching.
-        """
-        # I was having issues where this was running multiple times hence the below checks
-        # Skip if this is the Celery worker container
-        if os.environ.get("CELERY_WORKER") == "True":
+        # Skip if this is a Celery worker or beat container
+        if os.environ.get("CELERY_WORKER", "False") == "True":
             return
 
-        # only one task will be queued across all containers
-        # we will have a celery container and a django_app container
-        # we should fetch on initialization of the django_app container
+        # Clear cached nucleotide sequence on startup
+        cache_file = get_sequence_path(settings.NUCLEOTIDE_ID)
+        if cache_file.exists():
+            cache_file.unlink()
+
+        # Use cache lock to ensure only one startup task is queued
         if cache.add(settings.CACHE_LOCK_KEY, "locked", settings.CACHE_LOCK_TIMEOUT):
-            fetch_and_cache_sequence.delay()
+            # Hacky but I'm running out of time - Avoid circular imports by importing here
+            from entrez_api.tasks import fetch_and_store_sequence
+            fetch_and_store_sequence.delay(settings.NUCLEOTIDE_ID)

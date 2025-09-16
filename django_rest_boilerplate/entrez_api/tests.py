@@ -6,6 +6,9 @@ from .models import Note
 
 
 ## TODO: redo this
+####################
+#
+# TODO:
 class NoteAPITestCase(TestCase):
     def setUp(self):
         self.client = APIClient()

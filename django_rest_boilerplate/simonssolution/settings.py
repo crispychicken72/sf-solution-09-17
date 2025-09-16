@@ -34,41 +34,48 @@ if not SECRET_KEY:
 
 # remember that in .env all environment variables are read as strings
 try:
-    NUCLEOTIDE_ID = int(os.getenv("NUCLEOTIDE_ID_DJANGO"))
+    NUCLEOTIDE_ID = int(os.getenv("NUCLEOTIDE_ID_DJANGO", "0"))
 except (TypeError, ValueError):
     raise RuntimeError("NUCLEOTIDE_ID_DJANGO environment variable is not a valid integer")
 
 
-# Where celery will send and receieve tasks
-CELERY_BROKER_URL = "redis://localhost:6379/0"
-CELERY_BEAT_SCHEDULE = {
-    "fetch-sequence-every-10-mins": {
-        "task": "entrez_api.tasks.fetch_and_cache_sequence",
-        "schedule": 60.0,  # every 1 minute JUST FOR DEMONSTRATION PURPOSES
-    },
-}
-# settings.py
+# Celery Configs (only using redis as the broker)
 CELERY_BROKER_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 CELERY_WORKER = os.getenv("CELERY_WORKER", "False")
-
-CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", 1200))
-CACHES = {
-    "default": {
-        "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": os.getenv("REDIS_URL", "redis://localhost:6379/0"), # redis server url
-        "OPTIONS": {
-            "CLIENT_CLASS": "django_redis.client.DefaultClient", # settings redis client
-        }
-    }
-}
-
 CELERY_MAX_RETRIES = int(os.getenv("CELERY_MAX_RETRIES", 5))
 CELERY_FETCH_DELAY_SECONDS = int(os.getenv("CELERY_FETCH_DELAY_SECONDS", 60))
-CACHE_TIMEOUT_SECONDS = int(os.getenv("CACHE_TIMEOUT_SECONDS", 600))
-MAX_REGEX_PATTERN_LENGTH = int(os.getenv("MAX_REGEX_PATTERN_LENGTH", 100))
+CELERY_BEAT_SCHEDULE = {
+    "fetch-sequence-every-10-mins": {
+        "task": "entrez_api.tasks.fetch_and_store_sequence",
+        "schedule": 600.0,  # every 10 minutes
+        "args": (NUCLEOTIDE_ID,),  # <-- pass nucleotide_id here
+    },
+}
+
+# Chunking
+CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000000"))
+FILE_READ_CHUNK_SIZE = int(os.getenv("FILE_READ_CHUNK_SIZE", "1000"))
+CHUNK_OVERLAP_SIZE= int(os.getenv("CHUNK_OVERLAP_SIZE", "100"))
+MAX_REGEX_PATTERN_LENGTH = int(os.getenv("MAX_REGEX_PATTERN_LENGTH", "100"))
+
 CACHE_LOCK_KEY = os.getenv("CACHE_LOCK_KEY")
+CACHE_TIMEOUT_SECONDS = int(os.getenv("CACHE_TIMEOUT_SECONDS", 600))
 CACHE_LOCK_TIMEOUT = int(os.getenv("CACHE_LOCK_TIMEOUT", 120))
+
+# CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", 1200))
+# CACHES = {
+#     "default": {
+#         "BACKEND": "django_redis.cache.RedisCache",
+#         "LOCATION": os.getenv("REDIS_URL", "redis://localhost:6379/0"), # redis server url
+#         "OPTIONS": {
+#             "CLIENT_CLASS": "django_redis.client.DefaultClient", # settings redis client
+#         }
+#     }
+# }
+
+
+
 
 # We can have the following throttle if we need
 # In views.py @throttle_classes([NucleotideThrottle])

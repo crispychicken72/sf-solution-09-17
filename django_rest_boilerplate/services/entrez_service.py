@@ -1,82 +1,58 @@
-# entrez_api/services/ncbi_service.py
 import logging
-import re
-
+from pathlib import Path
 import requests
-import xmltodict
-from xml.parsers.expat import ExpatError
-from dataclasses import dataclass
-from typing import Optional, List, Dict, Union
-
-
-from exceptions.entrez_exceptions import EntrezFetchError, EntrezXMLError, EntrezMissingFieldError
+from celery import group
 from models.regex_models import Regex
+from services.chunker import get_sequence_path
+from entrez_api.celery_task import process_chunk
+from simonssolution import settings
+from entrez_api.tasks import fetch_and_store_sequence
 
 logger = logging.getLogger(__name__)
 
-ENTREZ_API_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
-REST_HEADERS = {"Accept": "application/xml"}
-NUCLEOTIDE_DB_NAME = "nucleotide"
-UNIQUE_IDENTIFIER = "30271926"
-RETURN_TYPE = "fasta"
-RETURN_MODE = "xml"
+def fetch_and_process_stream(nucleotide_id: int, regex: Regex = None, task_id: str = None):
+    """
+    Dispatch regex tasks for a nucleotide sequence from cache.
+    If cache doesn't exist, trigger Celery task to fetch sequence and inform user to try again later.
+    """
+    cache_file = get_sequence_path(nucleotide_id)
 
-# Python decorator for a data storage class - gives us dunders for init, repr, eq
-@dataclass
-class TSeqSet:
-    TSeq: Optional[TSeq] = None
+    if not cache_file.exists():
+        # Trigger Celery to refresh cache
+        fetch_and_store_sequence.delay(nucleotide_id)
+        logger.info(f"Cache missing for nucleotide {nucleotide_id}. Celery task triggered.")
+        return None  # Indicates to user: try again later
 
-@dataclass
-class TSeq:
-    # there are more fields of course, but we only care about this one for now
-    TSeq_sequence: Optional[str] = None
+    # Read cached sequence in chunks and dispatch regex tasks
+    chunk_size = settings.FILE_READ_CHUNK_SIZE
+    tasks = []
+    bytes_written = 0
 
+    with cache_file.open("r") as f:
+        # keep reading till we run out of chunks
+        while True:
+            chunk = f.read(chunk_size)
+            if not chunk:
+                break  # EOF
 
-def parse_tseqset(data_dict: dict) -> TSeqSet:
-    tseq_data = data_dict.get("TSeqSet", {}).get("TSeq", {})
-    tseq = TSeq(TSeq_sequence=tseq_data.get("TSeq_sequence"))
-    return TSeqSet(TSeq=tseq)
+            start_offset = bytes_written # how many indexes we've written
+            end_offset = start_offset + len(chunk)
+            bytes_written = end_offset # update where we are at index wise in the file
 
-def fetch_nucleotide_sequence(nucleotide_id: int) -> str:
-    # NOTE: the below will be environment variables
-    params = {
-        "db": NUCLEOTIDE_DB_NAME,
-        "id": nucleotide_id,
-        "rettype": RETURN_TYPE,
-        "retmode": RETURN_MODE
-    }
+            # apply the regex to the chunk we have from the start to the end range of the sequence
+            if regex and task_id:
+                tasks.append(
+                    process_chunk.s(
+                        nucleotide_id,
+                        start_offset,
+                        end_offset,
+                        {"pattern": regex.pattern, "global_match": regex.global_match},
+                        task_id
+                    )
+                )
 
-    try:
-        logger.debug("fetching nucleotide sequence from entrez API")
-        response = requests.get(ENTREZ_API_URL, params=params, headers=REST_HEADERS)
-        response.raise_for_status()
-    except requests.exceptions.RequestException as e:
-        raise EntrezFetchError(f"Error fetching from Entrez API: {e}")
+    if tasks:
+        group(tasks).apply_async()
+        logger.info(f"Dispatched {len(tasks)} regex tasks for nucleotide {nucleotide_id} (task_id={task_id})")
 
-    try:
-        logger.debug("Converting xml response to json")
-        data_dict = xmltodict.parse(response.text)
-    except ExpatError as e:
-        raise EntrezXMLError(f"Error parsing XML response from Entrez API: {e}")
-
-    tseqset_obj: TSeqSet = parse_tseqset(data_dict)
-    if not tseqset_obj.TSeq:
-        raise EntrezMissingFieldError("TSeq")
-    if not tseqset_obj.TSeq.TSeq_sequence:
-        raise EntrezMissingFieldError("TSeq_sequence")
-
-    return tseqset_obj.TSeq.TSeq_sequence
-
-def find_matches(nucleotide_sequence: str, regex: Regex) -> List[Dict[str, Union[int, str]]]:
-    matches = []
-    logger.debug("finding all regex matches against nucleotide sequence")
-    for match in re.finditer(regex.pattern, nucleotide_sequence):
-        matches.append({
-            "start": match.start(),
-            "end": match.end(),
-            "match": match.group()
-        })
-        if not regex.global_match:
-            break
-
-    return matches
+    return True
