@@ -1,15 +1,18 @@
 # notes/services/ncbi_service.py
+import logging
 import re
 
 import requests
 import xmltodict
 from xml.parsers.expat import ExpatError
 from dataclasses import dataclass
-from typing import Optional, Tuple, List, Dict, Union
+from typing import Optional, List, Dict, Union
 
 
 from exceptions.entrez_exceptions import EntrezFetchError, EntrezXMLError, EntrezMissingFieldError
-from models.regex_models import RegexRequest
+from models.regex_models import Regex
+
+logger = logging.getLogger(__name__)
 
 ENTREZ_API_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 REST_HEADERS = {"Accept": "application/xml"}
@@ -34,22 +37,24 @@ def parse_tseqset(data_dict: dict) -> TSeqSet:
     tseq = TSeq(TSeq_sequence=tseq_data.get("TSeq_sequence"))
     return TSeqSet(TSeq=tseq)
 
-def fetch_nucleotide_sequence() -> str:
+def fetch_nucleotide_sequence(nucleotide_id: int) -> str:
     # NOTE: the below will be environment variables
     params = {
         "db": NUCLEOTIDE_DB_NAME,
-        "id": UNIQUE_IDENTIFIER,
+        "id": nucleotide_id,
         "rettype": RETURN_TYPE,
         "retmode": RETURN_MODE
     }
 
     try:
+        logger.debug("fetching nucleotide sequence from entrez API")
         response = requests.get(ENTREZ_API_URL, params=params, headers=REST_HEADERS)
         response.raise_for_status()
     except requests.exceptions.RequestException as e:
         raise EntrezFetchError(f"Error fetching from Entrez API: {e}")
 
     try:
+        logger.debug("Converting xml response to json")
         data_dict = xmltodict.parse(response.text)
     except ExpatError as e:
         raise EntrezXMLError(f"Error parsing XML response from Entrez API: {e}")
@@ -62,14 +67,16 @@ def fetch_nucleotide_sequence() -> str:
 
     return tseqset_obj.TSeq.TSeq_sequence
 
-def find_matches(nucleotide_sequence: str, regex_pattern: RegexRequest) -> List[Dict[str, Union[int, str]]]:
+def find_matches(nucleotide_sequence: str, regex: Regex) -> List[Dict[str, Union[int, str]]]:
     matches = []
-    # Use re.finditer to get match positions
-    for match in re.finditer(regex_pattern.regex_pattern, nucleotide_sequence):
+    logger.debug("finding all regex matches against nucleotide sequence")
+    for match in re.finditer(regex.pattern, nucleotide_sequence):
         matches.append({
             "start": match.start(),
             "end": match.end(),
             "match": match.group()
         })
+        if not regex.global_match:
+            break
 
     return matches

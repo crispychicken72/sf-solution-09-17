@@ -1,3 +1,17 @@
+if you want to make anychange to the code
+remember to run docker-compose build then you can run docker-compose up -d 
+
+
+Industry standard for a CLI tool:
+
+It’s usually single-invocation, non-interactive.
+
+Users pass arguments or flags when running it.
+
+Output is printed or written to a file, then the program exits.
+
+adding the caching logic definitely makes this project more complicated but I want to showcase my thought in each edge case
+
 # Overview
 Just wanted to document my steps for creating this project and the overall solution
 
@@ -6,6 +20,27 @@ Activate the virtual environment: "source venv/Scripts/activate" if on PC or the
 created a django project: "django-admin startproject simonssolution"
 create your apps in the project: "python manage.py startapp <app_name>"
 
+
+cp .env.example .env
+
+## Requirements
+
+- Python 3.12+
+- Django
+- Celery
+- Redis (required as Celery broker)
+- Other Python packages listed in `requirements.txt`
+
+## Redis Setup
+
+1. Install Redis:
+   - macOS: `brew install redis`
+   - Ubuntu/Debian: `sudo apt install redis-server`
+   - Windows: Use WSL or a precompiled Redis package
+
+2. Start Redis:
+   ```bash
+   redis-server
 
 
 # Overall process

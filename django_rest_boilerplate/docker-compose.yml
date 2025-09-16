@@ -1,0 +1,50 @@
+# docker-compose.yml
+version: '3.9'
+
+services:
+  redis:
+    image: redis:7.0
+    container_name: redis
+    ports:
+      - "6379:6379"
+
+  celery_worker:
+    build: .  # will build the Dockerfile defined in this directory
+    container_name: celery_worker
+    # celery command on "simonssolution/celery.py" start worker process with logging level debug
+    command: celery -A simonssolution worker -l debug
+    volumes:
+      - .:/app # mount the current directory to the container's app dir where code will run
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_WORKER=True # only celery_worker container should have this set,
+    depends_on:
+      - redis
+
+  celery_beat:
+    build: .  # will build the Dockerfile defined in this directory
+    container_name: celery_beat
+    # celery command on "simonssolution/celery.py" start worker process with logging level debug
+    command: celery -A simonssolution beat -l debug
+    volumes:
+      - .:/app # mount the current directory to the container's app dir where code will run
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_WORKER=False # only celery_worker container should have this set,
+    depends_on:
+      - redis
+
+  django_app:
+    build: .  # will build the Dockerfile defined in this directory
+    container_name: django_app
+    command: python manage.py runserver 0.0.0.0:8000 # run django server
+    volumes:
+      - .:/app # mount the current directory to the container's app dir where code will run
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_WORKER=False # I was having issues where each container was running fetch and cache, we only want celery
+    depends_on: # we need both redis and celery_worker services to run this
+      - redis
+      - celery_worker

@@ -9,24 +9,74 @@ https://docs.djangoproject.com/en/5.2/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
-
+import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-sez)u8t82un71!q87w!6z4erck-qu(%ft93)&ozi8q6m!*bb3l"
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
 ALLOWED_HOSTS = []
 
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("DJANGO_SECRET_KEY environment variable is not set")
+
+
+# remember that in .env all environment variables are read as strings
+try:
+    NUCLEOTIDE_ID = int(os.getenv("NUCLEOTIDE_ID_DJANGO"))
+except (TypeError, ValueError):
+    raise RuntimeError("NUCLEOTIDE_ID_DJANGO environment variable is not a valid integer")
+
+
+# Where celery will send and receieve tasks
+CELERY_BROKER_URL = "redis://localhost:6379/0"
+CELERY_BEAT_SCHEDULE = {
+    "fetch-sequence-every-10-mins": {
+        "task": "notes.tasks.fetch_and_cache_sequence",
+        "schedule": 60.0,  # every 1 minute JUST FOR DEMONSTRATION PURPOSES
+    },
+}
+# settings.py
+CELERY_BROKER_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+CELERY_RESULT_BACKEND = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+CELERY_WORKER = os.getenv("CELERY_WORKER", "False")
+
+CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", 1200))
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": os.getenv("REDIS_URL", "redis://localhost:6379/0"), # redis server url
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient", # settings redis client
+        }
+    }
+}
+
+CELERY_MAX_RETRIES = int(os.getenv("CELERY_MAX_RETRIES", 5))
+CELERY_FETCH_DELAY_SECONDS = int(os.getenv("CELERY_FETCH_DELAY_SECONDS", 60))
+CACHE_TIMEOUT_SECONDS = int(os.getenv("CACHE_TIMEOUT_SECONDS", 600))
+MAX_REGEX_PATTERN_LENGTH = int(os.getenv("MAX_REGEX_PATTERN_LENGTH", 100))
+CACHE_LOCK_KEY = os.getenv("CACHE_LOCK_KEY")
+CACHE_LOCK_TIMEOUT = int(os.getenv("CACHE_LOCK_TIMEOUT", 120))
+
+# We can have the following throttle if we need
+# In views.py @throttle_classes([NucleotideThrottle])
+# REST_FRAMEWORK = {
+#     'DEFAULT_THROTTLE_RATES': {
+#         'nucleotide': '10/min',  # each client can hit max 10 times per minute
+#     }
+# }
 
 # Application definition
 
@@ -135,7 +185,7 @@ LOGGING = {
     },
     "handlers": {
         "console": {
-            "level": "INFO",
+            "level": "DEBUG",
             "class": "logging.StreamHandler",
             "formatter": "standard",
         },
@@ -143,8 +193,9 @@ LOGGING = {
     "loggers": {
         "": {  # root logger
             "handlers": ["console"],
-            "level": "INFO",
+            "level": "DEBUG",
             "propagate": True,
         },
     },
 }
+
