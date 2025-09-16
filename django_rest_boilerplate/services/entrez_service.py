@@ -16,8 +16,10 @@ def fetch_and_process_stream(nucleotide_id: int, regex: Regex = None, task_id: s
     If cache doesn't exist, trigger Celery task to fetch sequence and inform user to try again later.
     """
     cache_file = get_sequence_path(nucleotide_id)
+    group_result = None
 
     if not cache_file.exists():
+        print("HERE")
         # Trigger Celery to refresh cache
         fetch_and_store_sequence.delay(nucleotide_id)
         logger.info(f"Cache missing for nucleotide {nucleotide_id}. Celery task triggered.")
@@ -52,7 +54,7 @@ def fetch_and_process_stream(nucleotide_id: int, regex: Regex = None, task_id: s
                 )
 
     if tasks:
-        group(tasks).apply_async()
+        group_result = group(tasks).apply_async()
         logger.info(f"Dispatched {len(tasks)} regex tasks for nucleotide {nucleotide_id} (task_id={task_id})")
 
-    return True
+    return group_result

@@ -49,7 +49,7 @@ CELERY_BEAT_SCHEDULE = {
     "fetch-sequence-every-10-mins": {
         "task": "entrez_api.tasks.fetch_and_store_sequence",
         "schedule": 600.0,  # every 10 minutes
-        "args": (NUCLEOTIDE_ID,),  # <-- pass nucleotide_id here
+        "args": (NUCLEOTIDE_ID,),
     },
 }
 

@@ -10,7 +10,7 @@ class EntrezApiConfig(AppConfig):
 
     def ready(self):
         # Skip if this is a Celery worker or beat container
-        if os.environ.get("CELERY_WORKER", "False") == "True":
+        if os.environ.get("CELERY_WORKER", "False") == "False":
             return
 
         # Clear cached nucleotide sequence on startup
