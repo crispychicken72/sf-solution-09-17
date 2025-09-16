@@ -43,7 +43,7 @@ except (TypeError, ValueError):
 CELERY_BROKER_URL = "redis://localhost:6379/0"
 CELERY_BEAT_SCHEDULE = {
     "fetch-sequence-every-10-mins": {
-        "task": "notes.tasks.fetch_and_cache_sequence",
+        "task": "entrez_api.tasks.fetch_and_cache_sequence",
         "schedule": 60.0,  # every 1 minute JUST FOR DEMONSTRATION PURPOSES
     },
 }
@@ -88,7 +88,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
-    "notes",
+    "entrez_api",
 ]
 
 MIDDLEWARE = [

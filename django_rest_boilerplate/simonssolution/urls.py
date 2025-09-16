@@ -3,5 +3,5 @@ from django.urls import path, include
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("api/v1/", include("notes.urls")),  # includes both router + custom endpoint
+    path("api/v1/", include("entrez_api.urls")),  # includes both router + custom endpoint
 ]

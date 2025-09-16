@@ -1,4 +1,4 @@
-# notes/services/ncbi_service.py
+# entrez_api/services/ncbi_service.py
 import logging
 import re
 
