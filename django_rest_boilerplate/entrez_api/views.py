@@ -1,6 +1,8 @@
 import json
 import logging
 from uuid import uuid4
+
+import requests
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.request import Request
