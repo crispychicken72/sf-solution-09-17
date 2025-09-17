@@ -2,11 +2,12 @@ import json
 import logging
 import re
 from celery import shared_task
+
+from models.regex_models import Regex
 from services.chunker import read_sequence_chunk, get_task_match_file
 
 logger = logging.getLogger(__name__)
 
-# had to put this here cause I was having circular import issues :(
 # Process a slice of the sequence file and append regex matches to a JSONL file.
 @shared_task(bind=True)
 def process_chunk(self, nucleotide_id: int, start: int, end: int, regex_dict: dict, task_id: str):
@@ -22,8 +23,8 @@ def process_chunk(self, nucleotide_id: int, start: int, end: int, regex_dict: di
             "match": match.group()
         })
         # NOTE: BUG this will do a check on each chunk but we need on just the first, I'll have to leave this as a stretch goal
-        # if not regex_dict["global_match"]:
-        #     break
+        if not regex_dict["global_match"]:
+            break
 
     # create match file
     file_path = get_task_match_file(task_id)

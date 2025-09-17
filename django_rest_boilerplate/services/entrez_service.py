@@ -1,6 +1,4 @@
 import logging
-from pathlib import Path
-import requests
 from celery import group
 from models.regex_models import Regex
 from services.chunker import get_sequence_path
@@ -11,10 +9,6 @@ from entrez_api.tasks import fetch_and_store_sequence
 logger = logging.getLogger(__name__)
 
 def fetch_and_process_stream(nucleotide_id: int, regex: Regex = None, task_id: str = None):
-    """
-    Dispatch regex tasks for a nucleotide sequence from cache.
-    If cache doesn't exist, trigger Celery task to fetch sequence and inform user to try again later.
-    """
     cache_file = get_sequence_path(nucleotide_id)
     logger.debug(f"Sequence cache path: {cache_file}")
     group_result = None
@@ -49,7 +43,7 @@ def fetch_and_process_stream(nucleotide_id: int, regex: Regex = None, task_id: s
                         nucleotide_id,
                         start_offset,
                         end_offset,
-                        {"pattern": regex.pattern, "global_match": regex.global_match},
+                        {"pattern": regex.pattern, "global_match": regex.global_match}, # having issues here so passing as dict
                         task_id
                     )
                 )

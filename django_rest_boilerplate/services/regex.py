@@ -29,7 +29,7 @@ def dispatch_sequence_regex_tasks(nucleotide_id: int, regex: Regex):
                 nucleotide_id,
                 start,
                 end,
-                {"pattern": regex.pattern, "global_match": regex.global_match}
+                {"pattern": regex.pattern, "global_match": regex.global_match}  # having issues here so passing as dict
             )
         )
         # move start forward while keeping overlap for next chunk

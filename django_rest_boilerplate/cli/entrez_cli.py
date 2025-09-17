@@ -40,7 +40,7 @@ load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"))
 
 # Determine the Nucleotide ID
 try:
-    NUCLEOTIDE_ID = int(os.getenv("NUCLEOTIDE_ID_CLI", "224589800"))  # default to 30271926 if not set
+    NUCLEOTIDE_ID = int(os.getenv("NUCLEOTIDE_ID_CLI", "224589800"))  # default to 224589800 if not set
 except (TypeError, ValueError):
     raise RuntimeError("NUCLEOTIDE_ID_CLI environment variable must be a valid integer")
 
@@ -53,9 +53,6 @@ CHUNK_SIZE = 1000
 
 
 def poll_task_result(group_result, task_id: str, poll_interval: float = 1.0, timeout: float = 300.0):
-    """
-    Wait for all subtasks in the group to finish.
-    """
     elapsed = 0.0
     while not group_result.ready() and elapsed < timeout:
         time.sleep(poll_interval)
@@ -88,7 +85,6 @@ def main() -> None:
     task_id = str(uuid4())
     group_result = fetch_and_process_stream(nucleotide_id=NUCLEOTIDE_ID, regex=regex_request,task_id=task_id)  # Use default NUCLEOTIDE_ID in settings
     logging.info(f"Task dispatched. Task ID: {task_id}")
-    print(group_result)
     # Wait for all workers to finish
     logging.info("Waiting for all Celery workers to finish...")
     try:

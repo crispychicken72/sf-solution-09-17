@@ -1,9 +1,31 @@
-if you want to make anychange to the code
-remember to run docker-compose build then you can run docker-compose up -d 
+# Instructions to run
+* docker-compose build
+* docker-compose up
+  * or docker-compose up -d if you want to run detached
+* then you can hit the endpoint via Postman if you'd like:
+
+POST http://127.0.0.1:8000/api/v1/nucleotide-sequence/30271926/regex-match HTTP/1.1
+Host: 127.0.0.1:8000
+Content-Type: application/json
+Content-Length: 95
+
+{
+    "regex_pattern": "CCCCC|ATAAAA",
+    "flags": {
+        "global_match": true
+    }
+}
+
+the path is /api/v1/nucleotide-sequence/<nucleotide_id>/regex-match
+
+
+* You can also hit the endpoint via the cli but note the cli is hardcoded to have the nucleotide of 224589800 and you can change it at "cli/entrez_cli.py"
+  * The result of the cli is an output that is specified via an argument
+  * python django_rest_boilerplate/cli/entrez_cli.py -p "CCCCC|ATAAAA" -o foo.txt
+  * NOTE: you must have the docker containers running via docker-compose
 
 
 Industry standard for a CLI tool:
-
 It’s usually single-invocation, non-interactive.
 
 Users pass arguments or flags when running it.
