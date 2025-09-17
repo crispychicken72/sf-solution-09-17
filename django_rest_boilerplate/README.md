@@ -43,6 +43,21 @@ Content-Length: 95
 
 the path is /api/v1/nucleotide-sequence/<nucleotide_id>/regex-match
 
+this will give you a response of:
+{
+    "status": "Regex processing started",
+    "task_id": "f794712b-adca-412f-9f32-27fd4f0fce68"
+}
+
+where the task_id you need to provide to the GET endpoint like so:
+
+GET /api/v1/nucleotide-sequence/regex-result/091cb76a-7e4f-4755-9e82-7bbbc5b2d8f6?page=1&per_page=10
+Host: 127.0.0.1:8000
+Content-Type: application/json
+Content-Length: 95
+
+where page is the current pagination of the result and per_page is how many are show on each pagination
+
 
 * You can also hit the endpoint via the cli but note the cli is hardcoded to have the nucleotide of 224589800 and you can change it at "cli/entrez_cli.py"
   * The result of the cli is an output that is specified via an argument

@@ -48,7 +48,7 @@ function App() {
     setTaskId(null);
 
     try {
-      // 1️⃣ POST regex to backend
+      // POST regex to backend
       const postResponse = await fetch(
         'http://127.0.0.1:8000/api/v1/nucleotide-sequence/30271926/regex-match',
         {
@@ -62,22 +62,18 @@ function App() {
       );
 
       const postData = await postResponse.json();
-      console.log('POST response data:', postData);
       const id = postData.task_id;
       setTaskId(id);
 
-      // 2️⃣ GET regex result
+      // GET regex result
       const base_get_request = `http://127.0.0.1:8000/api/v1/nucleotide-sequence/regex-result/${id}`;
       const queryParams = new URLSearchParams();
       if (page) queryParams.append('page', page);
       if (perPage) queryParams.append('per_page', perPage);
       const fullGetUrl = `${base_get_request}?${queryParams.toString()}`;
 
-      console.log('Full GET URL:', fullGetUrl);
       const getResponse = await fetch(fullGetUrl);
-      console.log('calling GET response data');
       const getData = await getResponse.json();
-      console.log('GET response data:', getData);
 
       // Assume API returns matches in format [{start: number, end: number}]
       setMatches(getData.matches_for_page ?? getData.data?.matches_for_page ?? []);
@@ -103,7 +99,7 @@ function App() {
         elements.push(sequence.slice(lastIndex, m.start));
       }
       elements.push(
-        <span key={idx} style={{ backgroundColor: 'yellow', fontWeight: 'bold' }}>
+        <span id={`match-${idx}`} key={idx} style={{ backgroundColor: 'yellow', fontWeight: 'bold' }}>
           {sequence.slice(m.start, m.end)}
         </span>
       );
@@ -117,9 +113,28 @@ function App() {
     return elements;
   };
 
+  const handleClick = (index: number) => {
+    const element = document.getElementById(`match-${index}`);
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      element.style.transition = "background-color 0.5s";
+      element.style.backgroundColor = "orange"; // temporary highlight
+      setTimeout(() => {
+        element.style.backgroundColor = "yellow"; // reset to original
+      }, 500);
+    }
+  };
+
   return (
     <div style={{ padding: '1rem', fontFamily: 'sans-serif' }}>
       <h1>Regex Matcher</h1>
+      All regex matching is done server side. The nucleotide sequence is fetched and is about 1.5k bases long.
+      <br />
+      The sequence is small enough to load in the browser for demonstration purposes for this specific nucleotide ID.
+      <br />
+      Note: The backend must be running at <code>http://127.0.0.1:8000</code> for this to work.
+      <br />
+      Note: currently always global but please toggle global checkbox to checked to ensure that the backend works
 
       <div style={{ marginBottom: '1rem' }}>
         regex pattern
@@ -167,11 +182,11 @@ function App() {
       {taskId && <p>Task ID: {taskId}</p>}
 
       <div style={{ marginBottom: '1rem' }}>
-        <h2>Matches</h2>
+        <h2>Matches (click to get taken to match in sequence)</h2>
         {matches.length > 0 ? (
           <ul>
             {matches.map((m, idx) => (
-              <li key={idx}>
+              <li key={idx} onClick={() => handleClick(idx)}>
                 Start: {m.start}, End: {m.end}, Match: {m.match}
               </li>
             ))}
@@ -183,7 +198,7 @@ function App() {
       </div>
 
       <div>
-        <h2>Nucleotide Sequence</h2>
+        <h2>Nucleotide Sequence (I'm only loading to show since it's not too large)</h2>
         <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
           {renderHighlightedSequence()}
         </pre>

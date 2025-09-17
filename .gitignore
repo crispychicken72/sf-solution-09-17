@@ -3,6 +3,10 @@ __pycache__/
 *.py[cod]
 *.pyo
 *.pyd
+**/Lib/
+**/lib/
+include/
+Scripts/
 
 # Virtual environments
 **/venv/

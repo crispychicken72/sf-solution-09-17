@@ -1,5 +1,6 @@
 import logging
 from celery import group
+
 from models.regex_models import Regex
 from services.chunker import get_sequence_path
 from entrez_api.celery_task import process_chunk
@@ -18,7 +19,7 @@ def fetch_and_process_stream(nucleotide_id: int, regex: Regex = None, task_id: s
         # Trigger Celery to refresh cache
         fetch_and_store_sequence.delay(nucleotide_id)
         logger.debug("Dispatched fetch_and_store_sequence.delay(%s)", nucleotide_id)
-        return None  # Indicates to user: try again later
+        return None  # Indicates to user try again later
 
     # Read cached sequence in chunks and dispatch regex tasks
     chunk_size = settings.FILE_READ_CHUNK_SIZE
@@ -30,7 +31,7 @@ def fetch_and_process_stream(nucleotide_id: int, regex: Regex = None, task_id: s
         while True:
             chunk = f.read(chunk_size)
             if not chunk:
-                break  # EOF
+                break
 
             start_offset = bytes_written # how many indexes we've written
             end_offset = start_offset + len(chunk)

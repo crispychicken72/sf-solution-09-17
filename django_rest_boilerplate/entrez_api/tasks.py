@@ -10,9 +10,6 @@ logger = logging.getLogger(__name__)
 
 @shared_task(bind=True)
 def write_sequence_chunk(self, nucleotide_id: int, offset: int, sequence_chunk: str):
-    """
-    Append sequence_chunk to the cache file at the given offset.
-    """
     path = get_sequence_path(nucleotide_id)
 
     # open in append mode (or you could do a thread-safe approach)
@@ -26,7 +23,7 @@ def write_sequence_chunk(self, nucleotide_id: int, offset: int, sequence_chunk: 
     default_retry_delay=settings.CELERY_FETCH_DELAY_SECONDS
 )
 def fetch_and_store_sequence(self, nucleotide_id: int):
-    chunk_size = 1024 * 1024  # 1 MB per write
+    chunk_size = 1024 * 1024  # 1024 KB is 1 MB per write so each write is 1 MB
 
     url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
     params = {"db":"nucleotide","id":nucleotide_id,"rettype":"fasta","retmode":"xml"}
@@ -58,18 +55,18 @@ def fetch_and_store_sequence(self, nucleotide_id: int):
         while True:
             end_idx = buffer.find("</TSeq_sequence>")
             if end_idx == -1:
-                # no end tag yet; write everything except maybe the last few chars in case they split a tag
-                if len(buffer) > 1024:  # leave last 1KB in buffer
+                # no end tag yet write everything except maybe the last few chars in case they split a tag
+                if len(buffer) > 1024:  # 1024 bytes is a KB so leave that as buffer
                     seq_chunk = buffer[:-1024].replace("\n","").strip()
                     write_sequence_chunk.delay(nucleotide_id, offset, seq_chunk)
                     offset += len(seq_chunk)
                     buffer = buffer[-1024:]
                 break
             else:
-                # found end tag; write up to it
+                # found end tag write up to it
                 seq_chunk = buffer[:end_idx].replace("\n","").strip()
                 write_sequence_chunk.delay(nucleotide_id, offset, seq_chunk)
                 offset += len(seq_chunk)
-                buffer = ""  # clear buffer
+                buffer = ""
                 in_sequence = False
                 break

@@ -22,7 +22,6 @@ def process_chunk(self, nucleotide_id: int, start: int, end: int, regex_dict: di
             "end": start + match.end(),
             "match": match.group()
         })
-        # NOTE: BUG this will do a check on each chunk but we need on just the first, I'll have to leave this as a stretch goal
         if not regex_dict["global_match"]:
             break
 
