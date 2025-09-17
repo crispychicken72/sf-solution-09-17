@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 @shared_task(bind=True)
 def process_chunk(self, nucleotide_id: int, start: int, end: int, regex_dict: dict, task_id: str):
     # only read from sequence file from start position to end
+    logger.info("process_chunk started for nucleotide %s range %s-%s task_id=%s", nucleotide_id, start, end, task_id)
     sequence_chunk = read_sequence_chunk(nucleotide_id, start, end)
     matches = []
 

@@ -19,7 +19,7 @@ def health_check(request: Request):
     return Response({"status": "OK"}, status=status.HTTP_200_OK)
 
 @api_view(["POST"])
-def nucleotide_regex_match(request: Request):
+def nucleotide_regex_match(request: Request, nucleotide_id: int):
     regex_request = Regex(
         pattern=request.data.get("regex_pattern", ""),
         # global_match=request.data.get("flags", {}).get("global_match", False) # TODO: Stretch goal
@@ -27,7 +27,7 @@ def nucleotide_regex_match(request: Request):
     task_id = str(uuid4())
 
     result = fetch_and_process_stream(
-        nucleotide_id=settings.NUCLEOTIDE_ID,
+        nucleotide_id=nucleotide_id,
         regex=regex_request,
         task_id=task_id
     )

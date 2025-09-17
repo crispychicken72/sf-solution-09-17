@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+from kombu import Queue
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -52,6 +53,11 @@ CELERY_BEAT_SCHEDULE = {
         "args": (NUCLEOTIDE_ID,),
     },
 }
+CELERY_TASK_QUEUES = (
+    Queue('default', routing_key='default'),
+    Queue('celery', routing_key='celery'),
+)
+
 
 # Chunking
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000000"))
